@@ -1,0 +1,46 @@
+# Factor library of the composite: 20 factors in six themes. Frozen: tests/test_score_config.py pins the composite.
+# sign: +1 = a higher value is pressure for WIDER spreads, -1 = TIGHTER.
+# combine: how inputs become one series (single, spread = a - b, ratio = a / b).
+# inputs: TARGET stands for the composite's own spread series (config/score.yaml composite.target).
+# steps: transforms applied in order on the daily panel (63 trading days ~ 3m, 21 ~ 1m, 252 ~ 1y).
+
+themes:
+  A: {name: Valuation, weight: 1.0}
+  B: {name: Volatility and financial stress, weight: 1.0}
+  C: {name: Credit market cross-reads, weight: 1.0}
+  D: {name: Equity, weight: 1.0}
+  E: {name: Rates, weight: 1.0}
+  I: {name: Momentum, weight: 1.0}
+
+factors:
+  # A: Valuation
+  - {id: A1, theme: A, name: Target spread level, inputs: [TARGET], combine: single, steps: [{op: level}], sign: -1, weight: 3}
+
+  # B: Volatility and financial stress
+  - {id: B1, theme: B, name: VIX level, inputs: [VIXCLS], combine: single, steps: [{op: level}], sign: -1, weight: 1}
+  - {id: B2, theme: B, name: VIX impulse, inputs: [VIXCLS], combine: single, steps: [{op: diff, n: 21}], sign: 1, weight: 2}
+  - {id: B3, theme: B, name: VIX term structure, inputs: [VXVCLS, VIXCLS], combine: spread, steps: [{op: level}], sign: -1, weight: 2}
+  - {id: B4, theme: B, name: MOVE level, inputs: ["^MOVE"], combine: single, steps: [{op: level}], sign: -1, weight: 1}
+  - {id: B5, theme: B, name: MOVE impulse (realized vol before 2002), inputs: [RATES_VOL], combine: single, steps: [{op: diff, n: 21}], sign: 1, weight: 2}
+
+  # C: Credit market cross-reads
+  - {id: C1, theme: C, name: Baa-Aaa quality spread level, inputs: [DBAA, DAAA], combine: spread, steps: [{op: level}], sign: -1, weight: 1}
+  - {id: C2, theme: C, name: Baa-Aaa quality spread impulse, inputs: [DBAA, DAAA], combine: spread, steps: [{op: diff, n: 21}], sign: 1, weight: 2}
+
+  # D: Equity
+  - {id: D1, theme: D, name: S&P 500 3m return, inputs: ["^GSPC"], combine: single, steps: [{op: logdiff, n: 63}], sign: -1, weight: 2}
+  - {id: D2, theme: D, name: S&P 500 drawdown, inputs: ["^GSPC"], combine: single, steps: [{op: drawdown, n: 252}], sign: 1, weight: 1}
+  - {id: D3, theme: D, name: Banks relative, inputs: ["^BKX", "^GSPC"], combine: ratio, steps: [{op: logdiff, n: 63}], sign: -1, weight: 1}
+  - {id: D4, theme: D, name: Small caps relative, inputs: ["^RUT", "^GSPC"], combine: ratio, steps: [{op: logdiff, n: 63}], sign: -1, weight: 1}
+
+  # E: Rates
+  - {id: E1, theme: E, name: 10y yield impulse, inputs: [DGS10], combine: single, steps: [{op: diff, n: 63}], sign: -1, weight: 1}
+  - {id: E2, theme: E, name: 2s10s, inputs: [T10Y2Y], combine: single, steps: [{op: level}], sign: -1, weight: 1}
+  - {id: E3, theme: E, name: Real yield impulse, inputs: [DFII10], combine: single, steps: [{op: diff, n: 63}], sign: 1, weight: 1}
+  - {id: E4, theme: E, name: Breakeven impulse, inputs: [T10YIE], combine: single, steps: [{op: diff, n: 63}], sign: -1, weight: 1}
+  - {id: E6, theme: E, name: Policy priced, inputs: [DGS2, POLICY_RATE], combine: spread, steps: [{op: level}], sign: 1, weight: 1}
+
+  # I: Momentum
+  - {id: I1, theme: I, name: Target 1m momentum, inputs: [TARGET], combine: single, steps: [{op: logdiff, n: 21}], sign: 1, weight: 2}
+  - {id: I2, theme: I, name: Target 3m momentum, inputs: [TARGET], combine: single, steps: [{op: logdiff, n: 63}], sign: 1, weight: 1}
+  - {id: I3, theme: I, name: Trend, inputs: [TARGET], combine: single, steps: [{op: dma_gap, fast: 50, slow: 200}], sign: 1, weight: 1}

@@ -1,0 +1,31 @@
+# One entry per raw input series of the composite (17). The target OAS is not here: it lives in the target store.
+# source: fred (latest values) or yfinance (adjusted close).
+# lag_days: release date = observation date + lag_days.
+# ffill_limit_days: a value older than this is not carried forward on the calendar.
+# bbg: the series id in config/bloomberg.yaml that stands in when settings.yaml says input_source: bloomberg.
+#      Two ids mean the first less the second, which is FRED's own definition of that series.
+
+# Market series from FRED, never revised
+VIXCLS: {source: fred, lag_days: 0, bbg: BBG_VIX}
+VXVCLS: {source: fred, lag_days: 0, bbg: BBG_VIX3M}
+DGS2: {source: fred, lag_days: 0, bbg: BBG_CMT2}
+DGS10: {source: fred, lag_days: 0, bbg: BBG_CMT10}
+T10Y2Y: {source: fred, lag_days: 0, bbg: [BBG_CMT10, BBG_CMT2]}
+DFII10: {source: fred, lag_days: 0, bbg: BBG_TIPS10}
+T10YIE: {source: fred, lag_days: 0, bbg: [BBG_CMT10, BBG_TIPS10]}
+EFFR: {source: fred, lag_days: 1, bbg: BBG_FEDFUNDS}
+DFF: {source: fred, lag_days: 1, bbg: BBG_FEDFUNDS}
+DBAA: {source: fred, lag_days: 0, bbg: BBG_BAA}
+DAAA: {source: fred, lag_days: 0, bbg: BBG_AAA}
+# Long Treasury yields for the composite's spread series (settings.yaml derived LTY and BAA_LT). FRED's DGS30 is
+# continuous from 1977: Treasury's extrapolated 30-year estimates cover 2002-02-19 to 2006-02-08 when no 30-year was
+# issued. The fill limit stops a stale value carrying if either series is ever discontinued again, and LTY then falls
+# back to DGS20.
+DGS20: {source: fred, lag_days: 0, ffill_limit_days: 10, bbg: BBG_CMT20}
+DGS30: {source: fred, lag_days: 0, ffill_limit_days: 10, bbg: BBG_CMT30}
+
+# yfinance
+"^MOVE": {source: yfinance, lag_days: 0, bbg: BBG_MOVE}
+"^GSPC": {source: yfinance, lag_days: 0, bbg: BBG_SPX}
+"^RUT": {source: yfinance, lag_days: 0, bbg: BBG_RTY}
+"^BKX": {source: yfinance, lag_days: 0, bbg: BBG_BKX}

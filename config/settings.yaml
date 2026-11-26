@@ -1,0 +1,24 @@
+# Where the 17 inputs and the newest target values come from: home (FRED and Yahoo Finance) or bloomberg (the files
+# scripts/bbg_pull.py writes on the terminal PC). Changed only on the work machine, by Jeff (copilot-implement.md).
+input_source: home
+
+panel_start: "1986-01-02"
+
+zscore:
+  window: 2520
+  min_periods: 1260
+  clip: 3.0
+
+# Derived panel columns, built after the raw series are on the calendar
+derived:
+  POLICY_RATE: {op: coalesce, inputs: [EFFR, DFF]}
+  RATES_VOL: {op: coalesce_realized_vol, inputs: ["^MOVE", DGS10], window: 20}
+  # The composite's spread series: Moody's Baa yield minus the long Treasury (DGS30, DGS20 only if the 30y stops)
+  LTY: {op: coalesce, inputs: [DGS30, DGS20]}
+  BAA_LT: {op: spread, inputs: [DBAA, LTY]}
+
+# A cached series is reused if pulled within this many hours
+cache_max_age_hours: 12
+
+paths:
+  cache: data/cache

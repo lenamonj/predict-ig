@@ -1,0 +1,49 @@
+# Three-month challenger study. Design: docs/superpowers/specs/2026-11-24-three-month-challenger-design.md
+# Every value was fixed in the design before any run. Do not search them.
+clip_theme: A                 # valuation: a rich reading counts as zero
+horizon: 63                   # trading days; the label of the fitted weights and the direction statistics
+min_obs: 60                   # completed monthly observations before the first fit; equal weights until then
+shrink: 0.5                   # share of equal weights in the final weights
+crisis_floor: 0.75            # share of the frozen composite's 2007-2009 money a challenger must keep
+report: research/10_challenger.md
+news:                         # third study. Design: docs/superpowers/specs/2026-11-24-news-theme-design.md
+  theme: {N: {name: News, weight: 1.0}}
+  factors:
+    - {id: N1, theme: N, name: "News sentiment, level", inputs: [SF_NEWS], combine: single, steps: [{op: level}], sign: 1, weight: 1}
+    - {id: N2, theme: N, name: "News sentiment, 21-day change", inputs: [SF_NEWS], combine: single, steps: [{op: diff, n: 21}], sign: -1, weight: 2}
+    - {id: N3, theme: N, name: "Policy uncertainty, level", inputs: [EPU_D], combine: single, steps: [{op: rolling_mean, n: 21}, {op: level}], sign: -1, weight: 1}
+    - {id: N4, theme: N, name: "Policy uncertainty, 21-day change", inputs: [EPU_D], combine: single, steps: [{op: rolling_mean, n: 21}, {op: logdiff, n: 21}], sign: 1, weight: 2}
+  live_factors: 24
+  lag_days: {SF_NEWS: 8, EPU_D: 1}          # calendar days from a value's date to the day it can be used
+  files:                                     # under data/external/ (git-ignored)
+    sf_dev: data/external/sffed_v20220425/news_sentiment_data.xlsx
+    sf_2024: data/external/sffed_v20240502/news_sentiment_data.xlsx
+    sf_now: data/external/sffed/news_sentiment_data.xlsx
+    epu_dev: data/external/epu_daily_v20191229/All_Daily_Policy_Data_20191229.csv
+    epu_now: data/external/epu_daily/All_Daily_Policy_Data.csv
+    epu_hist: data/external/epu_hist/US_Historical_EPU_data.xlsx
+    moodys_monthly: data/external/moodys_monthly/fred_monthly.csv
+  p_max: 0.05
+  min_shift: 12                              # decision dates (or months, in the pre-1997 check)
+  replicate: {first: "1926-01", last: "1996-08", sub_first: "1946-01", window: 120, min_periods: 60, clip: 3.0, horizon: 3, skip: 1}
+  report: research/12_news.md
+schedule:                     # fourth study. Design: docs/superpowers/specs/2026-11-24-decision-schedule-design.md
+  hold_days: 63               # trading days a score must stand; decisions on every trading day
+  min_shift_days: 252         # smallest displacement in the position difference test
+  p_max: 0.05
+  changes_finding: 3.0        # changes a year above this are written up as a finding; no pass mark
+  shadow_since: "2026-11-24"  # rejected on 2026-11-24 (p 0.16), then tracked forward in the daily reading with no vote, on Jeff's word
+  report: research/13_schedule.md
+band:                         # fifth study: a neutral zone. Design: docs/model/neutral_zone_design.md, fixed before the run
+  composite_sd: 0.55          # standard deviation of the composite on the development sample (inputs only, no outcome)
+  enter: [0.25, 0.40, 0.55, 0.80]   # entry thresholds on the composite: 0.5, 0.75, 1.0 and 1.5 of its standard deviations
+  leave_ratio: 0.5            # back to neutral at half the entry threshold, the ratio of the rates model. Not searched
+  phases_min: 16              # phases of 21 in which return to risk must be above the frozen rule's
+  min_calls: 20               # calls, mean over the phases
+  report: research/15_neutral_zone.md
+  chosen: null                # the one run, 2026-11-26: no threshold qualified (research/15_neutral_zone.md). No neutral zone
+reproduce:                 # the frozen composite in research/09_six_month.md, money a year at the timing of record
+  phase_mean: 344
+  first_of_month: 436
+reproduce_from:            # the same two figures where the index history begins later, measured at home on the ICE index cut to begin on that date
+  "2000-08-15": {phase_mean: 378, first_of_month: 497, window: "2000-12 to 2019-12"}   # the date from which Bloomberg's LUACOAS is daily

@@ -1,0 +1,200 @@
+# Bloomberg series for the work machine. Read by scripts/bbg_pull.py and by the candidate section of the notebook.
+# Instructions: copilot-implement.md. Nothing here has a vote in the model: config/score.yaml and config/factors.yaml
+# stay frozen.
+#
+# Tickers and fields were written from memory or from third parties at home, where there is no terminal.
+# scripts/bbg_pull.py refuses every series with confirmed: false, a null ticker or a null field. Jeff confirms each
+# one on the terminal (DES for the ticker, FLDS for the field and its unit) and only then sets confirmed: true.
+# `checked` says who confirmed an entry, when, and what was seen. Six were confirmed on 2026-11-26.
+#
+# scale: stored value = Bloomberg value x scale. Spreads and yields are stored in percent, as in the home model,
+#        so a series quoted in basis points has scale 0.01.
+# lag_days (default 0) and ffill_limit_days (default 10): a value is usable that many calendar days after its date
+#        and is carried forward at most that long. Weekly and slower series say so.
+# range: plausible stored values over the whole history; a pull outside it stops before anything is written.
+# start: first date requested (default history_start). Each of the 17 inputs starts where its home series starts, and no
+#        earlier than 1986, where the model's panel starts: a z-score looks back ten years, so the composite of 1997 needs
+#        inputs from 1987, and a series longer than the home one would give readings the frozen model never had.
+# need_by: the date the home series begins. The pull names a series that begins later (LATE START): the composite built
+#        from it will differ from the home model until ten years after its first date.
+
+budget:                              # tests/test_bloomberg_config.py checks the plan against these numbers
+  window_hours: 24                   # trailing window, not a calendar day: no assumption about when the terminal resets
+  max_points_per_window: 200000      # the terminal allows about 500,000; every returned value is counted as one pull
+  max_rows_per_request: 4000         # the terminal allows about 5,000 rows; one security and one field per request
+  max_requests_per_window: 500
+  daily_overlap_days: 10             # a daily run asks again for the last 10 calendar days of each series
+store: data/bbg                      # one parquet per series id; git-ignored like everything under data/
+usage_log: data/bbg/usage_log.csv
+restatement_log: data/bbg/restatements.csv
+history_start: "1996-12-31"
+
+series:
+  # ---- role: target. The index the score is judged on.
+  BBG_IG_OAS:        {role: target, ticker: "LUACOAS Index", field: PX_LAST, scale: 0.01, range: [0.3, 7.0], need_by: "2000-08-15", confirmed: true, checked: "Jeff, terminal, 2026-11-26: month-end values from 1989-06-30, daily from 2000-08-15; 80, 80 and 90bp on the three anchor dates, exactly",
+                      note: "Bloomberg US Agg Corporate Index OAS. Anchors: 80bp on 2024-12-31, about 80bp on 2026-09-30, 90bp on 2026-10-30, each within 1bp. Only the daily part, from 2000-08-15, is used"}
+
+  # ---- role: analytic. Statistics of the same index (Bloomberg US Agg Corporate, LUACTRUU), used by the yardstick check and by blocks b1 and b4.
+  BBG_IG_OASD:       {role: analytic, ticker: "LUACTRUU Index", field: null, scale: 1.0, range: [4.0, 10.0], need_by: "2002-01-02", confirmed: false,
+                      note: "Option-adjusted spread duration in years. Find the field with FLDS on the index (search: spread duration, OASD). Field ids of index statistics begin with BX"}
+  BBG_IG_YTW:        {role: analytic, ticker: "LUACTRUU Index", field: null, scale: 1.0, range: [1.0, 10.0], need_by: "2002-01-02", confirmed: false,
+                      note: "Yield to worst in percent. Find the field with FLDS (search: yield to worst). A statistics ticker may exist instead, for example LUACYW Index with PX_LAST"}
+
+  BBG_IG_PAR:        {role: analytic, ticker: "LUACTRUU Index", field: null, scale: 1.0, range: [100000, 20000000], need_by: "2002-01-02", confirmed: false,
+                      note: "Par amount outstanding of the index, in USD millions. Find the field with FLDS (search: amount outstanding, par value). Set the range from what the field returns before the backfill"}
+
+  # ---- role: input. Bloomberg sources for the 17 inputs of config/series_map.yaml (replaces = the home series id).
+  BBG_VIX:           {role: input, replaces: VIXCLS,  ticker: "VIX Index",      field: PX_LAST, scale: 1.0, range: [5, 100],     confirmed: false, start: "1990-01-02", need_by: "1990-01-02"}
+  BBG_VIX3M:         {role: input, replaces: VXVCLS,  ticker: "VIX3M Index",    field: PX_LAST, scale: 1.0, range: [5, 100],     confirmed: false, start: "2007-12-04", need_by: "2007-12-04"}
+  BBG_CMT2:          {role: input, replaces: DGS2,    ticker: "H15T2Y Index",   field: PX_LAST, scale: 1.0, range: [0, 10],      confirmed: true, checked: "Jeff, terminal, 2026-11-26: history from 1976", start: "1986-01-02", need_by: "1986-01-02", note: "Treasury constant maturity, the series FRED republishes. Not the generic USGG2YR"}
+  BBG_CMT10:         {role: input, replaces: DGS10,   ticker: "H15T10Y Index",  field: PX_LAST, scale: 1.0, range: [0, 10],      confirmed: true, checked: "Jeff, terminal, 2026-11-26: history from 1952", start: "1986-01-02", need_by: "1986-01-02"}
+  BBG_CMT20:         {role: input, replaces: DGS20,   ticker: "H15T20Y Index",  field: PX_LAST, scale: 1.0, range: [0, 10],      confirmed: true, checked: "Jeff, terminal, 2026-11-26: history from 1952", start: "1986-01-02"}
+  BBG_CMT30:         {role: input, replaces: DGS30,   ticker: "H15T30Y Index",  field: PX_LAST, scale: 1.0, range: [0, 10],      confirmed: true, checked: "Jeff, terminal, 2026-11-26: daily back into the 1970s", start: "1986-01-02", need_by: "1986-01-02", note: "At home this series has no gap: FRED fills 2002-02-19 to 2006-02-08, when no 30-year was issued, with the Treasury's extrapolated estimates. If the Bloomberg series is blank there, the long Baa spread falls back to the 20-year for those years and factors A1, I1, I2, I3 differ: tell Jeff"}
+  BBG_TIPS10:        {role: input, replaces: DFII10,  ticker: "H15X10YR Index", field: PX_LAST, scale: 1.0, range: [-2, 5],      confirmed: true, checked: "Jeff, terminal, 2026-11-26: H15X10YR, history from 2003-03-31", start: "2003-01-02", need_by: "2003-03-31", note: "10-year inflation-indexed constant maturity. Jeff, terminal, 2026-11-26: history from 2003-03-31, three months after the home series, so factors E3 and E4 get their first reading three months later than at home. Ticker confirmed as H15X10YR"}
+  BBG_FEDFUNDS:      {role: input, replaces: EFFR,    ticker: "FEDL01 Index",   field: PX_LAST, scale: 1.0, range: [0, 10],      confirmed: false, start: "1986-01-02", need_by: "1986-01-02", lag_days: 1, note: "Effective federal funds rate. Also stands in for DFF"}
+  BBG_BAA:           {role: input, replaces: DBAA,    ticker: "MOODCBAA Index", field: PX_LAST, scale: 1.0, range: [2, 12],      confirmed: false, start: "1986-01-02", need_by: "1986-01-02", note: "Moody's seasoned Baa corporate yield, daily"}
+  BBG_AAA:           {role: input, replaces: DAAA,    ticker: "MOODCAAA Index", field: PX_LAST, scale: 1.0, range: [1, 10],      confirmed: false, start: "1986-01-02", need_by: "1986-01-02"}
+  BBG_MOVE:          {role: input, replaces: "^MOVE", ticker: "MOVE Index",     field: PX_LAST, scale: 1.0, range: [30, 300],    confirmed: false, need_by: "2002-11-12", start: "2002-11-12", note: "Pulled from 2002-11-12, the home start date: an earlier start changes factors B4 and B5 and is Jeff's decision"}
+  BBG_SPX:           {role: input, replaces: "^GSPC", ticker: "SPX Index",      field: PX_LAST, scale: 1.0, range: [300, 20000], confirmed: false, start: "1986-01-02", need_by: "1986-01-02"}
+  BBG_RTY:           {role: input, replaces: "^RUT",  ticker: "RTY Index",      field: PX_LAST, scale: 1.0, range: [100, 6000],  confirmed: false, start: "1987-09-10", need_by: "1987-09-10"}
+  BBG_BKX:           {role: input, replaces: "^BKX",  ticker: "BKX Index",      field: PX_LAST, scale: 1.0, range: [10, 400],    confirmed: false, start: "1993-02-22", need_by: "1993-02-22"}
+  # Not pulled: T10Y2Y is BBG_CMT10 less BBG_CMT2, T10YIE is BBG_CMT10 less BBG_TIPS10 and DFF is BBG_FEDFUNDS.
+  # These are FRED's own definitions of the three series.
+
+  # ---- role: candidate. New series, tested in blocks b1 to b3 (copilot-implement.md, Phase 6).
+  BBG_MBS_OAS:       {role: candidate, ticker: "LUMSOAS Index", field: PX_LAST, scale: 0.01, range: [-0.5, 3.0],  need_by: "2002-01-02", confirmed: false, note: "Bloomberg US MBS Index OAS"}
+  BBG_EUR_IG_OAS:    {role: candidate, ticker: "LECPOAS Index", field: PX_LAST, scale: 0.01, range: [0.2, 6.0],   need_by: "2002-01-02", confirmed: false, note: "Bloomberg Euro Aggregate Corporate Index OAS"}
+  BBG_FIN_OAS:       {role: candidate, ticker: null,            field: PX_LAST, scale: 0.01, range: [0.3, 9.0],   need_by: "2002-01-02", confirmed: false, note: "Bloomberg US Agg Corporate, Financial Institutions sub-index OAS. Find the ticker with IN <GO>"}
+  BBG_IND_OAS:       {role: candidate, ticker: null,            field: PX_LAST, scale: 0.01, range: [0.3, 7.0],   need_by: "2002-01-02", confirmed: false, note: "Bloomberg US Agg Corporate, Industrial sub-index OAS. Find the ticker with IN <GO>"}
+  BBG_SWAP_SPREAD10: {role: candidate, ticker: "USSP10 Curncy", field: PX_LAST, scale: 0.01, range: [-0.8, 1.6],  need_by: "2002-01-02", confirmed: false, note: "10-year swap spread in bp. Check that the series is continuous through the end of LIBOR in mid-2023. If it stops, do not splice: ask Jeff"}
+  BBG_EUR_BASIS5:    {role: candidate, ticker: "EUBS5 Curncy",  field: PX_LAST, scale: 0.01, range: [-2.5, 0.6],  need_by: "2002-01-02", confirmed: false, note: "EUR/USD 5-year cross-currency basis in bp"}
+  BBG_JPY_BASIS5:    {role: candidate, ticker: "JYBS5 Curncy",  field: PX_LAST, scale: 0.01, range: [-2.5, 0.6],  need_by: "2002-01-02", confirmed: false, note: "USD/JPY 5-year cross-currency basis in bp"}
+  BBG_FCI:           {role: candidate, ticker: "BFCIUS Index",  field: PX_LAST, scale: 1.0,  range: [-15, 3],     need_by: "2002-01-02", confirmed: false, lag_days: 1, note: "Bloomberg US Financial Conditions Index, in standard deviations; above zero is easy. Its history before it was first published was never seen in real time"}
+
+  BBG_SWAP_SPREAD2:  {role: candidate, ticker: "USSP2 Curncy",  field: PX_LAST, scale: 0.01, range: [-0.5, 2.0],  need_by: "2002-01-02", confirmed: false, note: "2-year swap spread in bp. Same check as the 10-year: continuous through mid-2023, no splice without Jeff"}
+  BBG_CMBS_OAS:      {role: candidate, ticker: null,            field: PX_LAST, scale: 0.01, range: [0.2, 16.0],  need_by: "2002-01-02", confirmed: false, note: "Bloomberg US CMBS Index OAS (investment grade). Find the ticker with IN <GO>"}
+
+  # ---- role: display. Shown in the notebook only: history too short for a ten-year z inside 1997 to 2019, or no agreed reading.
+  BBG_CDX_IG:        {role: display, ticker: "CDX IG CDSI GEN 5Y Corp",      field: PX_LAST, scale: 0.01, range: [0.2, 3.5], confirmed: false, note: "CDX North America IG 5-year, on the run, spread in bp. Starts around 2004"}
+  BBG_CDX_HY:        {role: display, ticker: "CDX HY CDSI GEN 5Y SPRD Corp", field: PX_LAST, scale: 0.01, range: [2.0, 20.0], confirmed: false, note: "CDX North America HY 5-year, on the run, spread in bp"}
+  BBG_ECO_SURPRISE:  {role: display, ticker: "CESIUSD Index",                field: PX_LAST, scale: 1.0,  range: [-300, 300], confirmed: false, note: "Citi US Economic Surprise Index. Starts in 2003"}
+  BBG_UST_LIQUIDITY: {role: display, ticker: "GVLQUSD Index",                field: PX_LAST, scale: 1.0,  range: [0, 15],     confirmed: false, note: "Bloomberg US Government Securities Liquidity Index; higher is worse liquidity"}
+
+  BBG_ECO_SURPRISE2: {role: display, ticker: "ECSURPUS Index",   field: PX_LAST,         scale: 1.0,  range: [-3, 3],        confirmed: false, note: "Bloomberg US economic surprise index"}
+  BBG_LQD_PX:        {role: display, ticker: "LQD US Equity",    field: PX_LAST,         scale: 1.0,  range: [60, 160],      confirmed: false, note: "iShares IG corporate ETF, price. Listed 2002-07"}
+  BBG_LQD_NAV:       {role: display, ticker: "LQD US Equity",    field: FUND_NET_ASSET_VAL, scale: 1.0, range: [60, 160],    confirmed: false, note: "Net asset value per share, same day"}
+  BBG_LQD_SHARES:    {role: display, ticker: "LQD US Equity",    field: EQY_SH_OUT,      scale: 1.0,  range: [0.5, 1000],    confirmed: false, note: "Shares outstanding in millions: growth is the flow into the fund"}
+  BBG_LQD_SHORT:     {role: display, ticker: "LQD US Equity",    field: SHORT_INT,       scale: 0.000001, range: [0, 200],   confirmed: false, ffill_limit_days: 45, note: "Short interest in shares, stored in millions. Published twice a month"}
+  BBG_ITRAXX_MAIN:   {role: display, ticker: "ITRX EUR CDSI GEN 5Y Corp", field: PX_LAST, scale: 0.01, range: [0.2, 3.0],    confirmed: false, note: "iTraxx Europe Main 5-year, on the run, spread in bp"}
+  BBG_CREDIT_VOL:    {role: display, ticker: "VIXIG Index",      field: PX_LAST,         scale: 1.0,  range: [10, 400],      confirmed: false, note: "Cboe CDX IG option-implied volatility index"}
+  BBG_BANK_CDS:      {role: display, ticker: null,               field: PX_LAST,         scale: 0.01, range: [0.1, 15.0],    confirmed: false, note: "5-year CDS of large US banks. Find one index or average series on the terminal; do not build an average from single names here"}
+  BBG_LOAN_PX:       {role: display, ticker: null,               field: PX_LAST,         scale: 1.0,  range: [50, 105],      confirmed: false, note: "Leveraged loan index average bid price (Morningstar LSTA US Leveraged Loan). Find the price ticker"}
+  BBG_FED_ASSETS:    {role: display, ticker: "FARBAST Index",    field: PX_LAST,         scale: 1.0,  range: [500000, 12000000], confirmed: false, ffill_limit_days: 45, lag_days: 1, note: "Federal Reserve total assets, USD millions, weekly"}
+  BBG_DEALER_CORP:   {role: display, ticker: null,               field: PX_LAST,         scale: 1.0,  range: [-100000, 400000], confirmed: false, ffill_limit_days: 45, lag_days: 8, note: "NY Fed primary dealer net positions in corporate securities, weekly. Find the ticker; set the range from what it returns"}
+  BBG_SKEW:          {role: display, ticker: "SKEW Index",       field: PX_LAST,         scale: 1.0,  range: [95, 200],      confirmed: false, note: "Cboe SKEW index"}
+  BBG_VVIX:          {role: display, ticker: "VVIX Index",       field: PX_LAST,         scale: 1.0,  range: [50, 250],      confirmed: false, note: "Volatility of the VIX"}
+  BBG_PUT_CALL:      {role: display, ticker: "PCUSEQTR Index",   field: PX_LAST,         scale: 1.0,  range: [0.2, 2.0],     confirmed: false, note: "Cboe equity put/call ratio"}
+  BBG_SWAP_SPREAD30: {role: display, ticker: "USSP30 Curncy",    field: PX_LAST,         scale: 0.01, range: [-1.2, 1.6],    confirmed: false, note: "30-year swap spread in bp: long-end demand from pensions and insurers"}
+  BBG_SWAPTION_VOL:  {role: display, ticker: "USSN0110 Curncy",  field: PX_LAST,         scale: 1.0,  range: [20, 300],      confirmed: false, note: "1-year into 10-year swaption normal volatility, bp a year"}
+  BBG_INFL_5Y5Y:     {role: display, ticker: "FWISUS55 Index",   field: PX_LAST,         scale: 1.0,  range: [0.5, 4.5],     confirmed: false, note: "5-year, 5-year forward inflation swap rate, percent"}
+  BBG_SPX_LEVERAGE:  {role: display, ticker: "SPX Index",        field: NET_DEBT_TO_EBITDA, scale: 1.0, range: [0, 6],       confirmed: false, ffill_limit_days: 45, lag_days: 1, note: "S&P 500 net debt to EBITDA. Check whether history is as first reported"}
+  BBG_SPX_FWD_EPS:   {role: display, ticker: "SPX Index",        field: BEST_EPS,        scale: 1.0,  range: [20, 600],      confirmed: false, note: "S&P 500 consensus EPS at the field's default period. Confirm which period FLDS shows; an override is a change to scripts/bbg_pull.py and Jeff's decision"}
+  BBG_BANKRUPTCY:    {role: display, ticker: "BNKRINDX Index",   field: PX_LAST,         scale: 1.0,  range: [0, 1000],      confirmed: false, note: "Bloomberg corporate bankruptcy index"}
+
+# Candidates that FRED holds, pulled with the model's own FRED provider (no terminal, no pull budget). Measured at home
+# on 2026-11-26 against FRED's vintage records: lag_days is at or above the longest gap seen between a value's date
+# and its first publication since 2010; revised says whether a published value was later changed.
+fred_series:
+  FRED_CP_A2P2: {series: RIFSPPNA2P2D30NB, lag_days: 1, ffill_limit_days: 10, revised: false, bbg_fallback: null,
+                 note: "30-day A2/P2 nonfinancial commercial paper rate, percent. Daily from 1997-01-02; no value on days with too few trades"}
+  FRED_CP_AA:   {series: RIFSPPNAAD30NB, lag_days: 1, ffill_limit_days: 10, revised: false, bbg_fallback: null,
+                 note: "30-day AA nonfinancial commercial paper rate, percent. Daily from 1997-01-02; four gaps longer than 10 days"}
+  FRED_SLOOS:   {series: DRTSCILM, lag_days: 50, ffill_limit_days: 150, revised: false, bbg_fallback: "SLDETIGT Index",
+                 note: "Net percent of banks tightening standards on C&I loans to large and middle-market firms. Quarterly from 1990, dated the first day of the quarter; first published 34 days later at the median, 46 at most; no value changed after publication since 2010"}
+  FRED_CLAIMS:  {series: IC4WSA, lag_days: 7, ffill_limit_days: 21, revised: true, bbg_fallback: "INJCJC4 Index",
+                 note: "4-week average of initial jobless claims. Weekly; first published 5 days after its date. REVISED: values change after first publication (mean 11,500 on a level near 230,000), and FRED keeps vintages only from 2009-05, so the values the model would have seen before then cannot be rebuilt"}
+
+# Candidate factors. Same fields as config/factors.yaml. Signs and weights were fixed on 2026-11-26, before any
+# Bloomberg value was seen and before any FRED candidate was scored, and are not searched. sign +1 = a higher value is pressure for WIDER spreads.
+blocks:
+  b1:
+    name: Index valuation
+    themes: {}                       # adds to the existing theme A
+    factors:
+      - {id: A10, theme: A, name: Breakeven spread (OAS per year of spread duration), inputs: [BBG_IG_OAS, BBG_IG_OASD], combine: ratio, steps: [{op: level}], sign: -1, weight: 1}
+      - {id: A11, theme: A, name: Spread share of yield, inputs: [BBG_IG_OAS, BBG_IG_YTW], combine: ratio, steps: [{op: level}], sign: -1, weight: 1}
+  b2:
+    name: Funding and dollar liquidity
+    themes: {F: {name: Funding and dollar liquidity, weight: 1.0}}
+    factors:
+      - {id: F1, theme: F, name: 10y swap spread impulse, inputs: [BBG_SWAP_SPREAD10], combine: single, steps: [{op: diff, n: 21}], sign: 1, weight: 1}
+      - {id: F2, theme: F, name: EUR basis impulse, inputs: [BBG_EUR_BASIS5], combine: single, steps: [{op: diff, n: 21}], sign: -1, weight: 1}
+      - {id: F3, theme: F, name: JPY basis impulse, inputs: [BBG_JPY_BASIS5], combine: single, steps: [{op: diff, n: 21}], sign: -1, weight: 1}
+      - {id: F4, theme: F, name: Financial conditions level, inputs: [BBG_FCI], combine: single, steps: [{op: level}], sign: 1, weight: 1}
+      - {id: F5, theme: F, name: Financial conditions impulse, inputs: [BBG_FCI], combine: single, steps: [{op: diff, n: 21}], sign: -1, weight: 2}
+  b3:
+    name: Cross-market relative value
+    themes: {}                       # adds to the existing theme C
+    factors:
+      - {id: C10, theme: C, name: Corporate less MBS OAS, inputs: [BBG_IG_OAS, BBG_MBS_OAS], combine: spread, steps: [{op: level}], sign: -1, weight: 1}
+      - {id: C11, theme: C, name: USD less EUR corporate OAS, inputs: [BBG_IG_OAS, BBG_EUR_IG_OAS], combine: spread, steps: [{op: level}], sign: -1, weight: 1}
+      - {id: C12, theme: C, name: Financials less industrials OAS impulse, inputs: [BBG_FIN_OAS, BBG_IND_OAS], combine: spread, steps: [{op: diff, n: 21}], sign: 1, weight: 2}
+
+  b4:
+    name: Supply
+    themes: {S: {name: Supply, weight: 1.0}}        # one factor carries a whole theme: one seventh of the composite
+    factors:
+      - {id: S1, theme: S, name: Net supply (index par outstanding, 3m growth), inputs: [BBG_IG_PAR], combine: single, steps: [{op: logdiff, n: 63}], sign: 1, weight: 1}
+  b5:
+    name: Short-term credit and securitized stress
+    themes: {}                       # adds to the existing theme B
+    factors:
+      - {id: B6, theme: B, name: Commercial paper quality spread level, inputs: [FRED_CP_A2P2, FRED_CP_AA], combine: spread, steps: [{op: level}], sign: -1, weight: 1}
+      - {id: B7, theme: B, name: Commercial paper quality spread impulse, inputs: [FRED_CP_A2P2, FRED_CP_AA], combine: spread, steps: [{op: diff, n: 21}], sign: 1, weight: 2}
+      - {id: B8, theme: B, name: 2y swap spread impulse, inputs: [BBG_SWAP_SPREAD2], combine: single, steps: [{op: diff, n: 21}], sign: 1, weight: 1}
+      - {id: B9, theme: B, name: CMBS OAS impulse, inputs: [BBG_CMBS_OAS], combine: single, steps: [{op: diff, n: 21}], sign: 1, weight: 1}
+  b6:
+    name: Credit cycle
+    run_last: true                   # the only block that reads releases; G2's input is revised (see fred_series)
+    themes: {G: {name: Credit cycle, weight: 1.0}}
+    factors:
+      # G1 was a level until 2026-11-26. Changed before b6 was run, on Jeff's word: everywhere else in the model a level reads as
+      # already priced and a change as getting worse. Six months and not three, chosen on the survey alone (no spread data): its
+      # quarter-to-quarter change is close to noise (autocorrelation +0.07, same sign three decision dates later 59% against 68%).
+      - {id: G1, theme: G, name: Bank lending standards (6-month change), inputs: [FRED_SLOOS], combine: single, steps: [{op: diff, n: 126}], sign: 1, weight: 1}
+      - {id: G2, theme: G, name: Jobless claims trend (13-week change), inputs: [FRED_CLAIMS], combine: single, steps: [{op: logdiff, n: 63}], sign: 1, weight: 1}
+
+# Shown with a z-score and a sign, never tested and never in a composite.
+display_factors:
+  - {id: X1, name: CDX IG 5y impulse, inputs: [BBG_CDX_IG], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X2, name: CDX IG less index OAS (CDS-cash basis), inputs: [BBG_CDX_IG, BBG_IG_OAS], combine: spread, steps: [{op: level}], sign: 1}
+  - {id: X3, name: CDX HY 5y impulse, inputs: [BBG_CDX_HY], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X4, name: Economic surprise level, inputs: [BBG_ECO_SURPRISE], combine: single, steps: [{op: level}], sign: -1}
+  - {id: X5, name: Treasury liquidity impulse, inputs: [BBG_UST_LIQUIDITY], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X6, name: Bloomberg economic surprise level, inputs: [BBG_ECO_SURPRISE2], combine: single, steps: [{op: level}], sign: -1}
+  - {id: X7, name: LQD premium to net asset value, inputs: [BBG_LQD_PX, BBG_LQD_NAV], combine: ratio, steps: [{op: level}], sign: -1}
+  - {id: X8, name: LQD shares outstanding 1m growth, inputs: [BBG_LQD_SHARES], combine: single, steps: [{op: logdiff, n: 21}], sign: -1}
+  - {id: X9, name: LQD short interest to shares, inputs: [BBG_LQD_SHORT, BBG_LQD_SHARES], combine: ratio, steps: [{op: level}], sign: 1}
+  - {id: X10, name: CDX IG less iTraxx Main, inputs: [BBG_CDX_IG, BBG_ITRAXX_MAIN], combine: spread, steps: [{op: level}], sign: -1}
+  - {id: X11, name: Credit volatility impulse, inputs: [BBG_CREDIT_VOL], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X12, name: Bank CDS impulse, inputs: [BBG_BANK_CDS], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X13, name: Leveraged loan price 3m change, inputs: [BBG_LOAN_PX], combine: single, steps: [{op: logdiff, n: 63}], sign: -1}
+  - {id: X14, name: Fed balance sheet 3m growth, inputs: [BBG_FED_ASSETS], combine: single, steps: [{op: logdiff, n: 63}], sign: -1}
+  - {id: X15, name: Dealer corporate positions 1m change, inputs: [BBG_DEALER_CORP], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X16, name: Equity skew level, inputs: [BBG_SKEW], combine: single, steps: [{op: level}], sign: 1}
+  - {id: X17, name: Volatility of volatility impulse, inputs: [BBG_VVIX], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X18, name: Equity put/call ratio (1m average), inputs: [BBG_PUT_CALL], combine: single, steps: [{op: rolling_mean, n: 21}, {op: level}], sign: -1}
+  - {id: X19, name: 30y swap spread level, inputs: [BBG_SWAP_SPREAD30], combine: single, steps: [{op: level}], sign: 1}
+  - {id: X20, name: Swaption volatility impulse, inputs: [BBG_SWAPTION_VOL], combine: single, steps: [{op: diff, n: 21}], sign: 1}
+  - {id: X21, name: Forward inflation 3m change, inputs: [BBG_INFL_5Y5Y], combine: single, steps: [{op: diff, n: 63}], sign: -1}
+  - {id: X22, name: S&P 500 net debt to EBITDA, inputs: [BBG_SPX_LEVERAGE], combine: single, steps: [{op: level}], sign: 1}
+  - {id: X23, name: S&P 500 forward EPS 3m change, inputs: [BBG_SPX_FWD_EPS], combine: single, steps: [{op: logdiff, n: 63}], sign: -1}
+  - {id: X24, name: Bankruptcy index 3m change, inputs: [BBG_BANKRUPTCY], combine: single, steps: [{op: diff, n: 63}], sign: 1}
+
+# The rule that rejects a block, fixed before any run. Blocks are run in the order b1 to b6. Same conditions as the news study of 2026-11-24.
+test:
+  p_max: 0.05                        # difference test against the frozen composite
+  min_shift: 12                      # decision dates
+  crisis_floor: 0.75                 # share of the frozen composite's 2007 to 2009 money a block must keep
+  first_reading_by: "2007-01-02"     # every factor of a block needs a z-score by this date, or the block is not run
+  report: research/14_bloomberg.md

@@ -1,0 +1,35 @@
+# Six-month IG score. Design: docs/superpowers/specs/2026-11-13-six-month-score-design.md
+# Nothing here is tuned. The hold, the decision day and the trend window were fixed before measurement.
+target: BAMLC0A0CM            # ICE US Corporate OAS at home; LUACOAS at work (design section 7)
+spread_duration: 7.0
+hold: 3                       # decision dates a score must stand before it may change
+delay: 1                      # trading days between the decision date and the position (timing of record)
+trend_window: 63
+phase_step: 21
+dev_end: "2019-12-31"
+second_look_start: "2020-01-01"
+incomplete_after_days: 3      # trading days before an incomplete decision reading becomes "no change"
+freeze_date: "2026-11-13"     # the freeze commit; the forward record counts from here
+tripwire_call_loss_bp: -233   # 5th percentile of development call money, 21 phases pooled (research/09_six_month.md)
+composite:                    # the 20 factors of config/factors.yaml, equal theme weights; pinned by config/composite_pin.json
+  target: BAA_LT              # Moody's Baa yield minus the long Treasury, the composite's own spread series
+  themes_off: []
+  factors_off: []
+  theme_weight: 1.0
+paths:
+  target_store: data/target
+  snapshot_root: data/snapshots
+  snapshot_manifest: config/snapshot_manifest.json
+  report: research/09_six_month.md
+  score_log: records/score_log.csv
+  gate_log: records/gate_log.csv
+  tripwire_log: records/tripwire_log.csv
+  run_history: runs/score_history.parquet
+reproduce:                    # the review's figures at zero delay (design, evidence table)
+  money_py: 366
+  ratio: 0.73
+  mean_worst_drawdown: -1017
+  tolerance: 0.10
+review_figures:               # money a year at zero delay on ICE's own dates, shown beside the repo's; no pass mark
+  phase_mean: {composite: 366, "always +1": 143, valuation: 87, trend: 274, gate: 163}
+  first_of_month: {composite: 441, "always +1": 144, valuation: 125, trend: 311, gate: 213}

@@ -1,0 +1,20 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+data/cache/
+data/target/
+data/snapshots/
+runs/
+# pulled data is not committed
+data/seed/
+# external research data (licensed or third-party): never in git
+data/external/
+# session log of the home machine
+STATUS.md
+.superpowers/
+# each machine keeps its own record of submitted scores and events
+records/

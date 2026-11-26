@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ig_oas"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+# Pinned to the versions the evidence was produced with. `uv sync` installs exactly these and, through uv.lock,
+# exactly the same versions of everything they depend on.
+dependencies = [
+    "fredapi==0.5.2",
+    "numpy==2.5.4",
+    "openpyxl==3.1.5",
+    "pandas==3.1.0",
+    "pandas_market_calendars==5.5.0",
+    "pyarrow==26.0.0",
+    "pytest==9.1.1",
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.3",
+    "scipy==1.18.1",
+    "tabulate==0.10.0",
+    "yfinance==1.7.0",
+    # the details notebook (notebook/IG_score_details.ipynb) and its charts
+    "ipykernel==7.4.0",
+    "jupyterlab==4.6.4",
+    "nbconvert==7.17.2",
+    "plotly==7.1.0",
+]
+
+# The Bloomberg library (blpapi) is deliberately not listed here or in uv.lock. On the terminal PC it is installed by
+# hand, the way Bloomberg.MD describes. A plain `uv sync` removes anything that is not in uv.lock, so once blpapi is
+# in the environment use `uv sync --inexact`.
+
+[tool.setuptools.packages.find]
+include = ["ig_oas*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:pandas_market_calendars.*", "ignore::DeprecationWarning:yfinance.*", "ignore::FutureWarning:yfinance.*"]

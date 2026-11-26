@@ -1,0 +1,36 @@
+# Plain names for the factors, by code. Used on the factor charts (the notebook and README.md) and in the README's
+# factor table, so the two always read the same; tests/test_factor_labels.py checks it.
+# Display only. What each factor is and how it is built is in factors.yaml, which is frozen.
+# A factor with no entry here is shown under its name from factors.yaml.
+
+# Valuation
+A1: Spread level
+
+# Volatility and stress
+B1: VIX level
+B2: VIX change
+B3: VIX curve
+B4: MOVE level
+B5: MOVE change
+
+# Credit cross-reads
+C1: Quality spread level
+C2: Quality spread change
+
+# Equity
+D1: S&P 500 return
+D2: S&P 500 drawdown
+D3: Banks against the market
+D4: Small caps against the market
+
+# Rates
+E1: 10-year yield change
+E2: Curve slope
+E3: Real yield change
+E4: Breakeven change
+E6: Policy priced in
+
+# Momentum
+I1: Spread 1-month move
+I2: Spread 3-month move
+I3: Spread trend
